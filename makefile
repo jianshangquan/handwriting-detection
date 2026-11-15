@@ -1,8 +1,12 @@
-.PHONY: train run
+.PHONY: train train-fresh run
 
 INPUT ?=
 
 train:
+	cd src && python3 train.py
+
+train-fresh:
+	rm -f output/model.pt output/train_state.pt
 	cd src && python3 train.py
 
 run:

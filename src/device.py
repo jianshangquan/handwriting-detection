@@ -1,4 +1,9 @@
 import torch
 
-def get_device():
-    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+def get_device() -> torch.device:
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")

@@ -44,9 +44,14 @@ def load_state(
     if not STATE_PATH.is_file():
         return 0, []
 
-    state = torch.load(STATE_PATH, map_location=device)
-    model.load_state_dict(state["model_state_dict"])
-    optimizer.load_state_dict(state["optimizer_state_dict"])
+    try:
+        state = torch.load(STATE_PATH, map_location=device)
+        model.load_state_dict(state["model_state_dict"])
+        optimizer.load_state_dict(state["optimizer_state_dict"])
+    except (RuntimeError, KeyError) as exc:
+        log.warning(f"could not resume checkpoint ({exc}); starting fresh")
+        return 0, []
+
     history: list[dict] = state.get("history", [])
     start_epoch: int = int(state.get("epoch", 0))
     log.info(f"resumed from {STATE_PATH}  last_epoch={start_epoch}")
@@ -54,7 +59,7 @@ def load_state(
 
 
 def train(
-    epochs: int = 30,
+    epochs: int = 50,
     batch_size: int = 32,
     lr: float = 0.001,
     resume: bool = True,
@@ -140,8 +145,8 @@ def evaluate(model: Model, loader, device) -> float:
     correct = 0
     total = 0
     for images, labels in loader:
-        images = images.to(device)
-        labels = labels.to(device)
+        images = images.to(device=device, dtype=torch.float32)
+        labels = labels.to(device=device, dtype=torch.long)
         preds = model(images).argmax(dim=1)
         correct += (preds == labels).sum().item()
         total += labels.size(0)

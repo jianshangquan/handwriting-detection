@@ -7,7 +7,7 @@ from typing import Optional
 from PIL import Image
 import torch
 from torch import Tensor
-from torch.utils.data import DataLoader, Dataset, Subset, random_split
+from torch.utils.data import DataLoader, Dataset, Subset
 from torchvision import transforms
 
 DIGITS: list[str] = [str(i) for i in range(10)]
@@ -20,34 +20,35 @@ DATA_ROOT: Path = (
 
 Transform = Callable[[Image.Image], Tensor]
 
-IMAGE_SIZE: int = 100
-# Model expects a flat vector of size 10000 (100x100 grayscale).
-transform: Transform = transforms.Compose(
+IMAGE_SIZE: int = 64
+
+# Keep images as (1, H, W) for the CNN — do not flatten.
+train_transform: Transform = transforms.Compose(
     [
         transforms.Grayscale(num_output_channels=1),
         transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
         transforms.RandomRotation(degrees=15),
         transforms.ToTensor(),
-        transforms.Lambda(lambda x: x.view(-1)),
     ]
 )
 
-# Inference only — no random augmentation.
 eval_transform: Transform = transforms.Compose(
     [
         transforms.Grayscale(num_output_channels=1),
         transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
         transforms.ToTensor(),
-        transforms.Lambda(lambda x: x.view(-1)),
     ]
 )
+
+# Back-compat alias used by older imports.
+transform = train_transform
 
 
 class DigitDataset(Dataset[tuple[Tensor, int]]):
     def __init__(
         self,
         root: Path = DATA_ROOT,
-        transform: Optional[Transform] = transform,
+        transform: Optional[Transform] = train_transform,
     ) -> None:
         self.root: Path = root
         self.transform: Optional[Transform] = transform
@@ -77,15 +78,18 @@ def load_data(
     seed: int = 42,
 ) -> tuple[DataLoader[tuple[Tensor, Tensor]], DataLoader[tuple[Tensor, Tensor]]]:
     """Load only digits 0–9 from augmented_images1."""
-    dataset: DigitDataset = DigitDataset()
-    train_size: int = int(len(dataset) * train_ratio)
-    test_size: int = len(dataset) - train_size
-    generator: torch.Generator = torch.Generator().manual_seed(seed)
-    train_ds: Subset[tuple[Tensor, int]]
-    test_ds: Subset[tuple[Tensor, int]]
-    train_ds, test_ds = random_split(
-        dataset, [train_size, test_size], generator=generator
-    )
+    train_dataset = DigitDataset(transform=train_transform)
+    test_dataset = DigitDataset(transform=eval_transform)
+
+    n = len(train_dataset)
+    train_size = int(n * train_ratio)
+    generator = torch.Generator().manual_seed(seed)
+    indices = torch.randperm(n, generator=generator).tolist()
+    train_idx = indices[:train_size]
+    test_idx = indices[train_size:]
+
+    train_ds: Subset[tuple[Tensor, int]] = Subset(train_dataset, train_idx)
+    test_ds: Subset[tuple[Tensor, int]] = Subset(test_dataset, test_idx)
 
     train_loader: DataLoader[tuple[Tensor, Tensor]] = DataLoader(
         train_ds, batch_size=batch_size, shuffle=True
