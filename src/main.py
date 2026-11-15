@@ -7,17 +7,17 @@ from PIL import Image
 import torch
 
 from device import get_device
-from load_data import eval_transform
+from load_data import CLASSES, class_display_name, eval_transform
 from model import Model
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "output" / "model.pt"
 
 
 @torch.no_grad()
-def predict(image_path: Path, model_path: Path = MODEL_PATH) -> int:
+def predict(image_path: Path, model_path: Path = MODEL_PATH) -> str:
     if not model_path.is_file():
         raise FileNotFoundError(
-            f"Model not found at {model_path}. Run `make train` first."
+            f"Model not found at {model_path}. Run `make train-fresh` first."
         )
     if not image_path.is_file():
         raise FileNotFoundError(f"Input image not found: {image_path}")
@@ -29,12 +29,14 @@ def predict(image_path: Path, model_path: Path = MODEL_PATH) -> int:
 
     image = Image.open(image_path).convert("RGB")
     tensor = eval_transform(image).unsqueeze(0).to(device)
-    logits = model(tensor)
-    return int(logits.argmax(dim=1).item())
+    class_idx = int(model(tensor).argmax(dim=1).item())
+    return class_display_name(CLASSES[class_idx])
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Predict digit 0–9 from an image.")
+    parser = argparse.ArgumentParser(
+        description="Predict digit/letter (62 classes) from an image."
+    )
     parser.add_argument("input", type=Path, help="Path to input image file")
     parser.add_argument(
         "--model",
@@ -44,8 +46,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    digit = predict(args.input, args.model)
-    print(digit)
+    print(predict(args.input, args.model))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-.PHONY: train train-fresh run
+.PHONY: train train-fresh run clean
 
 INPUT ?=
 
@@ -15,3 +15,7 @@ run:
 		exit 1; \
 	fi
 	cd src && python3 main.py "$(abspath $(INPUT))"
+
+clean:
+	find . -type d -name '__pycache__' -exec rm -rf {} +
+	find . -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
